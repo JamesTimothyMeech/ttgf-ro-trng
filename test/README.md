@@ -3,10 +3,14 @@
 This is a sample testbench for a Tiny Tapeout project. It uses [cocotb](https://docs.cocotb.org/en/stable/) to drive the DUT and check the outputs.
 See below to get started or for more information, check the [website](https://tinytapeout.com/hdl/testing/).
 
-## Setting up
+## Notes for this project
 
-1. Edit [Makefile](Makefile) and modify `PROJECT_SOURCES` to point to your Verilog files.
-2. Edit [tb.v](tb.v) and replace `tt_um_example` with your module name.
+- `test/sim_cells.v` gives the two ring cells a delay of about 0.3 ns, so the rings oscillate in RTL
+  simulation. The PDK's own cell models have no delay, so in gate-level simulation the tests keep the
+  rings stopped (RUN = 0) and skip everything that needs them.
+- The testbench drives `rst_n` high and then low, so the asynchronous reset sees a falling edge.
+- `make` cannot handle a path that contains spaces. Run it from a path without spaces (for example a
+  symbolic link in `/tmp`).
 
 ## How to run
 

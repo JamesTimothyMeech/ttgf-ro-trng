@@ -4,17 +4,13 @@
  * SPDX-FileCopyrightText: 2026 James T. Meech
  * SPDX-License-Identifier: Apache-2.0
  *
- * Each ring is one NAND2 (the enable gate) followed by an even number of inverters,
- * so an odd number of inverting stages in total. While `en` is low the NAND output
- * is forced high, the ring stops and every node settles to a known value: this also
- * flushes out any harmonic (multi-edge) mode, so pulse `en` low after power-up.
+ * A ring is a NAND gate (the enable) followed by an even number of inverters, fed back
+ * to the NAND: an odd number of inversions, so it oscillates. While `en` is low the
+ * ring stops and settles; restarting it from that state avoids harmonic modes (several
+ * edges running round the ring at once).
  *
- * The cells are instantiated directly (not inferred) so that Yosys cannot collapse
- * the loop. Their instance names contain "notouch_", which config.json passes to
- * RSZ_DONT_TOUCH_RX so the resizer does not buffer or resize them either; the ring
- * nets are named notouch_node for the same reason.
- *
- * Define RO_FALLBACK_LFSR to build without any combinational loop (see project.v).
+ * The cells are instantiated by hand so that synthesis cannot remove the loop. Names
+ * containing "notouch_" (cells and nets) are left alone by the resizer, see config.json.
  */
 
 `default_nettype none
