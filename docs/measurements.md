@@ -16,7 +16,6 @@ Chips for TTGF26e are expected around 2027-05-12, with shipping estimated for 20
    compare with measurement 2. Compare the XOR of three rings with a single ring.
 4. **Accuracy of the shaped distributions (MODE 1).** Histogram binomial, triangular and geometric output
    and compare with the exact counts (KS, Wasserstein, χ²) against clock rate, temperature and voltage.
-   Then use the samples for Monte Carlo integration and compare the error with a software PRNG.
 5. **Ring coupling and attacks.** Check whether the three rings' frequency ratios stay fixed (weak
    locking). Inject a small sine on the supply near a ring frequency and look for bias: the
    frequency-injection attack of Markettos and Moore (2009).
