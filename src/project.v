@@ -9,17 +9,16 @@
  * between samples, which gives more entropy per bit.
  *
  * ui_in[0]    RUN     1 = rings run. Also gated by rst_n, so reset stops and flushes them.
- * ui_in[2:1]  MODE    0 raw bits, 1 bytes, 2 ring divider, 3 status
+ * ui_in[2:1]  MODE    0 data, 1 status, 2 ring divider, 3 data (same as 0)
  * ui_in[4:3]  SRC     0 = XOR of all rings, 1 = ring A (11), 2 = ring B (13), 3 = ring C (17)
- * ui_in[5]    HOLD    1 = freeze the byte register (mode 1) so it can be read safely
- * ui_in[6]    RAWBYTE 1 = bytes packed from raw bits, 0 = bytes from von Neumann debiased bits
+ * ui_in[5]    HOLD    1 = freeze the shift register and counters so they can be read
+ * ui_in[6]    DEBIAS  1 = von Neumann debiased bits, 0 = raw bits
  * ui_in[7]    unused
  *
- * uo_out, MODE 0: the last 8 sampled raw bits (newest in bit 0), one new bit per clk
- * uo_out, MODE 1: the last complete byte
- * uo_out, MODE 2: {1'b0, raw bit, ring/64, ring/32, ring/16, ring/8, ring/4, ring/2}
- *                 of ring A (SRC 0 or 1), B (SRC 2) or C (SRC 3). Reset after changing SRC.
- * uo_out, MODE 3: {byte count[3:0], bit count[2:0], raw bit}
+ * uo_out, MODE 0/3: the last 8 bits of the stream (newest in bit 0)
+ * uo_out, MODE 1:   {byte count[3:0], bit count[2:0], raw bit}
+ * uo_out, MODE 2:   {2'b00, raw bit, ring/32, ring/16, ring/8, ring/4, ring/2}
+ *                   of ring A (SRC 0 or 1), B (SRC 2) or C (SRC 3). Reset after changing SRC.
  *
  * Build with RO_FALLBACK_LFSR defined to replace the rings by an 8-bit LFSR (no
  * combinational loops) if the flow will not accept them; the divider then reads 0.
@@ -38,7 +37,7 @@ module tt_um_jamestimothymeech_ro_trng (
   wire [1:0] mode = ui_in[2:1];
   wire [1:0] src = ui_in[4:3];
   wire       hold = ui_in[5];
-  wire       rawbyte = ui_in[6];
+  wire       debias = ui_in[6];
 
   // ---------------------------------------------------------------- entropy source
   wire ring_en = run & rst_n;
@@ -81,7 +80,7 @@ module tt_um_jamestimothymeech_ro_trng (
   wire raw = sync[1];
 
   // ---------------------------------------------------------------- bit stream
-  // In MODE 1 without RAWBYTE, a von Neumann debiaser takes non-overlapping pairs:
+  // With DEBIAS, a von Neumann debiaser takes non-overlapping pairs of raw bits:
   // 01 -> 0, 10 -> 1, 00 and 11 are dropped. Otherwise every raw bit is used.
   reg vn_phase, vn_first;
   always @(posedge clk or negedge rst_n)
@@ -93,45 +92,40 @@ module tt_um_jamestimothymeech_ro_trng (
       if (!vn_phase) vn_first <= raw;
     end
 
-  wire use_vn = (mode == 2'd1) && !rawbyte;
-  wire bit_valid = use_vn ? (vn_phase && (vn_first != raw)) : 1'b1;
-  wire bit_val = use_vn ? vn_first : raw;
+  wire bit_ready = debias ? (vn_phase && (vn_first != raw)) : 1'b1;
+  wire bit_val = debias ? vn_first : raw;
 
   // ---------------------------------------------------------------- byte assembly
+  // A byte is complete whenever bit count wraps to 0; byte count then increments.
+  // HOLD freezes all three, so a host can read the shift register and the counters.
   reg [7:0] shreg;
   reg [2:0] bitcnt;
-  reg [7:0] outbyte;
   reg [3:0] bytecnt;
-  wire [7:0] shreg_next = {shreg[6:0], bit_val};
 
   always @(posedge clk or negedge rst_n)
     if (!rst_n) begin
       shreg   <= 8'h00;
       bitcnt  <= 3'd0;
-      outbyte <= 8'h00;
       bytecnt <= 4'd0;
-    end else if (bit_valid) begin
-      shreg  <= shreg_next;
+    end else if (bit_ready && !hold) begin
+      shreg  <= {shreg[6:0], bit_val};
       bitcnt <= bitcnt + 3'd1;
-      if (bitcnt == 3'd7 && !hold) begin
-        outbyte <= shreg_next;
-        bytecnt <= bytecnt + 4'd1;
-      end
+      if (bitcnt == 3'd7) bytecnt <= bytecnt + 4'd1;
     end
 
   // ---------------------------------------------------------------- ring divider
-  // A ripple counter clocked by the ring itself: uo_out[5] = ring/64 is slow enough
-  // (about 1.5-2.5 MHz) to measure with the RP2040 or a scope, to see the ring
+  // A ripple counter clocked by the ring itself: uo_out[4] = ring/32 is slow enough
+  // (about 3-5 MHz) to measure with the RP2040 or a scope, to see the ring
   // frequency drift with supply voltage and temperature.
-  wire [5:0] div;
+  wire [4:0] div;
 `ifndef RO_FALLBACK_LFSR
   wire div_clk = (src == 2'd2) ? ring_b : (src == 2'd3) ? ring_c : ring_a;
-  wire [6:0] div_clk_chain;
+  wire [5:0] div_clk_chain;
   assign div_clk_chain[0] = div_clk;
 
   genvar i;
   generate
-    for (i = 0; i < 6; i = i + 1) begin : g_div
+    for (i = 0; i < 5; i = i + 1) begin : g_div
       // Each stage toggles on the falling edge of the previous stage's output (an up-count);
       // stage 0 toggles on the rising edge of the ring.
       ro_tff #(.NEG(i != 0)) u_tff (
@@ -141,20 +135,18 @@ module tt_um_jamestimothymeech_ro_trng (
       );
     end
   endgenerate
-  wire [5:0] div_q = div_clk_chain[6:1];
-  assign div = div_q;
+  assign div = div_clk_chain[5:1];
 `else
-  assign div = 6'd0;
+  assign div = 5'd0;
 `endif
 
   // ---------------------------------------------------------------- outputs
   reg [7:0] out;
   always @(*)
     case (mode)
-      2'd0: out = shreg;
-      2'd1: out = outbyte;
-      2'd2: out = {1'b0, raw, div};
-      default: out = {bytecnt, bitcnt, raw};
+      2'd1: out = {bytecnt, bitcnt, raw};
+      2'd2: out = {2'b00, raw, div};
+      default: out = shreg;
     endcase
   assign uo_out = out;
 

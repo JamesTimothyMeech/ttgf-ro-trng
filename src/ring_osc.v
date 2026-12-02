@@ -11,7 +11,8 @@
  *
  * The cells are instantiated directly (not inferred) so that Yosys cannot collapse
  * the loop. Their instance names contain "notouch_", which config.json passes to
- * RSZ_DONT_TOUCH_RX so the resizer does not buffer or resize them either.
+ * RSZ_DONT_TOUCH_RX so the resizer does not buffer or resize them either; the ring
+ * nets are named notouch_node for the same reason.
  *
  * Define RO_FALLBACK_LFSR to build without any combinational loop (see project.v).
  */
@@ -37,16 +38,18 @@ module ro_ring #(
 
   localparam NINV = STAGES - 1;  // even
 
+  // The net names contain "notouch_" too, so the resizer does not buffer the ring nets.
   /* verilator lint_off UNOPTFLAT */
-  wire [NINV:0] node;  // node[0] = NAND output, node[NINV] = feedback to NAND
+  wire [NINV:0] notouch_node;  // [0] = NAND output, [NINV] = feedback to the NAND
   /* verilator lint_on UNOPTFLAT */
+  wire notouch_tap;
 
   `LINT_OFF_PINMISSING_POWER_PINS
   (* keep *)
   gf180mcu_fd_sc_mcu7t5v0__nand2_1 gate_notouch_ (
       .A1(en),
-      .A2(node[NINV]),
-      .ZN(node[0])
+      .A2(notouch_node[NINV]),
+      .ZN(notouch_node[0])
   );
 
   genvar i;
@@ -54,14 +57,22 @@ module ro_ring #(
     for (i = 0; i < NINV; i = i + 1) begin : g_inv
       (* keep *)
       gf180mcu_fd_sc_mcu7t5v0__inv_1 inv_notouch_ (
-          .I (node[i]),
-          .ZN(node[i+1])
+          .I (notouch_node[i]),
+          .ZN(notouch_node[i+1])
       );
     end
   endgenerate
+
+  // Output buffer: the sampling logic loads this inverter, not the ring itself, so every
+  // ring stage sees the same load. (It inverts the ring output, which does not matter here.)
+  (* keep *)
+  gf180mcu_fd_sc_mcu7t5v0__inv_1 tap_notouch_ (
+      .I (notouch_node[0]),
+      .ZN(notouch_tap)
+  );
   `LINT_ON_PINMISSING_POWER_PINS
 
-  assign y = node[0];
+  assign y = notouch_tap;
 
 endmodule
 

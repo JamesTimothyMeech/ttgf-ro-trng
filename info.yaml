@@ -30,18 +30,18 @@ pinout:
   ui[3]: "SRC[0]"
   ui[4]: "SRC[1]"
   ui[5]: "HOLD"
-  ui[6]: "RAWBYTE"
+  ui[6]: "DEBIAS"
   ui[7]: ""
 
   # Outputs
-  uo[0]: "OUT[0] (raw / byte / ring/2 / raw bit)"
-  uo[1]: "OUT[1] (raw / byte / ring/4 / bit count[0])"
-  uo[2]: "OUT[2] (raw / byte / ring/8 / bit count[1])"
-  uo[3]: "OUT[3] (raw / byte / ring/16 / bit count[2])"
-  uo[4]: "OUT[4] (raw / byte / ring/32 / byte count[0])"
-  uo[5]: "OUT[5] (raw / byte / ring/64 / byte count[1])"
-  uo[6]: "OUT[6] (raw / byte / raw bit / byte count[2])"
-  uo[7]: "OUT[7] (raw / byte / 0 / byte count[3])"
+  uo[0]: "data[0] / raw bit / ring/2"
+  uo[1]: "data[1] / bit count[0] / ring/4"
+  uo[2]: "data[2] / bit count[1] / ring/8"
+  uo[3]: "data[3] / bit count[2] / ring/16"
+  uo[4]: "data[4] / byte count[0] / ring/32"
+  uo[5]: "data[5] / byte count[1] / raw bit"
+  uo[6]: "data[6] / byte count[2] / 0"
+  uo[7]: "data[7] / byte count[3] / 0"
 
   # Bidirectional pins
   uio[0]: ""
