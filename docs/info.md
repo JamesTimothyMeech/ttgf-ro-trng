@@ -28,7 +28,8 @@ chip samples the rings and shifts one random bit into an 8-bit register.
 | 1    | `{0000, count of ones}`                                     |
 | 2    | `{0, 0, newest bit, ring/32, ring/16, ring/8, ring/4, ring/2}` |
 
-In MODE 2, SRC 0 and 1 both show ring A.
+In MODE 2, SRC 0 and 1 both show ring A. The newest bit in MODE 2 is one clock ahead of MODE 0: it is the
+bit that moves into `uo[0]` on the next clock. A stopped ring outputs 0.
 
 ## How to test
 
