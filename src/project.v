@@ -9,16 +9,20 @@
  * between samples, which gives more entropy per bit.
  *
  * ui_in[0]    RUN     1 = rings run. Also gated by rst_n, so reset stops and flushes them.
- * ui_in[2:1]  MODE    0 data, 1 status, 2 ring divider, 3 data (same as 0)
+ * ui_in[2:1]  MODE    0 data, 1 status, 2 ring divider, 3 binomial sample
  * ui_in[4:3]  SRC     0 = XOR of all rings, 1 = ring A (11), 2 = ring B (13), 3 = ring C (17)
  * ui_in[5]    HOLD    1 = freeze the shift register and counters so they can be read
  * ui_in[6]    DEBIAS  1 = von Neumann debiased bits, 0 = raw bits
  * ui_in[7]    unused
  *
- * uo_out, MODE 0/3: the last 8 bits of the stream (newest in bit 0)
+ * uo_out, MODE 0:   the last 8 bits of the stream (newest in bit 0)
  * uo_out, MODE 1:   {byte count[3:0], bit count[2:0], raw bit}
  * uo_out, MODE 2:   {2'b00, raw bit, ring/32, ring/16, ring/8, ring/4, ring/2}
  *                   of ring A (SRC 0 or 1), B (SRC 2) or C (SRC 3). Reset after changing SRC.
+ * uo_out, MODE 3:   {4'b0000, number of 1s in the last 8 bits}: a Binomial(8, 1/2) sample,
+ *                   0..8, mean 4, variance 2, a coarse approximation of a Gaussian.
+ *                   Read one sample per 8 new bits (after a byte completes) so samples
+ *                   do not overlap.
  *
  * Build with RO_FALLBACK_LFSR defined to replace the rings by an 8-bit LFSR (no
  * combinational loops) if the flow will not accept them; the divider then reads 0.
@@ -113,6 +117,13 @@ module tt_um_jamestimothymeech_ro_trng (
       if (bitcnt == 3'd7) bytecnt <= bytecnt + 4'd1;
     end
 
+  // ---------------------------------------------------------------- binomial sample
+  // Population count of the shift register: the sum of 8 random bits is Binomial(8, 1/2),
+  // the simplest non-uniform random variate there is (Irwin-Hall / central limit idea).
+  wire [3:0] popcount = {3'b000, shreg[0]} + {3'b000, shreg[1]} + {3'b000, shreg[2]} +
+                        {3'b000, shreg[3]} + {3'b000, shreg[4]} + {3'b000, shreg[5]} +
+                        {3'b000, shreg[6]} + {3'b000, shreg[7]};
+
   // ---------------------------------------------------------------- ring divider
   // A ripple counter clocked by the ring itself: uo_out[4] = ring/32 is slow enough
   // (about 3-5 MHz) to measure with the RP2040 or a scope, to see the ring
@@ -146,6 +157,7 @@ module tt_um_jamestimothymeech_ro_trng (
     case (mode)
       2'd1: out = {bytecnt, bitcnt, raw};
       2'd2: out = {2'b00, raw, div};
+      2'd3: out = {4'b0000, popcount};
       default: out = shreg;
     endcase
   assign uo_out = out;

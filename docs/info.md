@@ -20,12 +20,17 @@ A 5-bit ripple counter, clocked by a ring itself, divides the ring frequency dow
 can be measured. Expect roughly 150, 125 and 95 MHz for rings A, B and C at 3.3 V and room
 temperature, and expect them to drift with supply voltage and temperature.
 
+MODE 3 outputs the number of 1s among the last 8 bits of the stream. If the bits are independent and
+unbiased, that count is a Binomial(8, 1/2) random variate: 0 to 8, mean 4, variance 2, a coarse
+bell curve. It is the simplest physical non-uniform random variate generator. Any correlation or bias
+in the source shows up as a histogram narrower, wider or off-centre compared with Binomial(8, 1/2).
+
 ### Inputs
 
 | Pin        | Name    | Function                                                                      |
 | ---------- | ------- | ----------------------------------------------------------------------------- |
 | `ui[0]`    | RUN     | 1 = rings run                                                                 |
-| `ui[2:1]`  | MODE    | 0 data, 1 status, 2 ring divider, 3 data                                      |
+| `ui[2:1]`  | MODE    | 0 data, 1 status, 2 ring divider, 3 binomial sample                           |
 | `ui[4:3]`  | SRC     | 0 = XOR of all rings, 1 = ring A (11), 2 = ring B (13), 3 = ring C (17)       |
 | `ui[5]`    | HOLD    | 1 = freeze the shift register and both counters, so they can be read          |
 | `ui[6]`    | DEBIAS  | 1 = von Neumann debiased bits, 0 = raw bits                                   |
@@ -34,9 +39,10 @@ temperature, and expect them to drift with supply voltage and temperature.
 
 | MODE  | `uo[7:0]`                                                              |
 | ----- | ---------------------------------------------------------------------- |
-| 0, 3  | the last 8 bits of the stream, newest in `uo[0]`                        |
+| 0     | the last 8 bits of the stream, newest in `uo[0]`                        |
 | 1     | `{byte count[3:0], bit count[2:0], raw bit}`                            |
 | 2     | `{0, 0, raw bit, ring/32, ring/16, ring/8, ring/4, ring/2}`             |
+| 3     | `{0, 0, 0, 0, number of 1s in the last 8 bits}` (0 to 8)                |
 
 A byte is complete when the bit count wraps to 0; the byte count then increments. In MODE 2 the
 divider counts ring A for `SRC` 0 and 1, ring B for 2 and ring C for 3.
@@ -54,7 +60,11 @@ divider counts ring A for `SRC` 0 and 1, ring B for 2 and ring C for 3.
 4. **Ring frequency**: set MODE 2 and measure `uo[4]` (ring/32, about 3 to 5 MHz) with the RP2040's
    frequency counter or an oscilloscope. Multiply by 32. Reset after changing `SRC`. Sweep the core
    supply voltage and temperature to see how the ring, and so the random source, drifts.
-5. Try lower clock rates: more jitter builds up between samples, so the raw bits should pass more
+5. **Binomial samples**: set MODE 3 and read one sample from `uo[3:0]` per complete byte (poll the
+   byte count in MODE 1, with HOLD, as in step 3), so samples do not share bits. Histogram a few
+   thousand samples and compare with Binomial(8, 1/2): counts proportional to 1, 8, 28, 56, 70, 56,
+   28, 8, 1. Compare raw against debiased bits, and the rings on their own against their XOR.
+6. Try lower clock rates: more jitter builds up between samples, so the raw bits should pass more
    tests.
 
 ## External hardware

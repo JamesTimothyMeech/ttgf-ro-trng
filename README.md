@@ -4,7 +4,8 @@
 
 A true random number generator for a Tiny Tapeout micro tile on the TTGF26e shuttle (GF180MCU). Three
 gated ring oscillators of coprime length (11, 13 and 17 stages) are sampled by the project clock. The
-design adds a von Neumann debiaser, a shift register with bit and byte counters, and a ripple divider that brings the ring frequency
+design adds a von Neumann debiaser, a shift register with bit and byte counters, a Binomial(8, 1/2) output (the
+number of 1s in the last 8 bits, a coarse Gaussian), and a ripple divider that brings the ring frequency
 out to a pin so its drift with voltage and temperature can be measured.
 
 - [Datasheet: how it works and how to test](docs/info.md)
