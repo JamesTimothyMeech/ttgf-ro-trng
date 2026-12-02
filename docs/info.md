@@ -47,19 +47,30 @@ bit that moves into `uo[0]` on the next clock. A stopped ring outputs 0.
 
 ## How to test
 
-1. Set the clock to 10 MHz or slower. Set `ui_in = 0b0000_0001` (RUN, random bits, all rings), then
-   reset. The rings stop during reset, which also stops them starting in a harmonic mode.
-2. **Random bits**: clock 8 times, read `uo_out`, repeat. Collect a few megabits and test them with
+1. Set `ui_in = 0b0000_0001` (RUN, random bits, all rings), then reset. The rings stop during reset,
+   which also stops them starting in a harmonic mode.
+2. **Read on a stable clock.** `uo_out` changes just after each rising clock edge, so a reading taken
+   at an arbitrary moment can catch it mid-change. Drive the clock from the host (or pause it), and
+   read `uo_out` between edges, at least about 100 ns after the last rising edge. A slow clock (10 MHz
+   or less) is also better for randomness.
+3. **Discard the first 2 bits.** The sampler is two flip-flops deep, so after reset, after turning RUN
+   on, or after changing SRC, clock twice before you start collecting. Otherwise the first 8-bit reading
+   (and the first shaped number) includes 2 bits that are forced to 0 or come from the old setting.
+4. **Random bits**: clock 8 times, read `uo_out`, repeat. Collect a few megabits and test them with
    `ent`, `dieharder` or NIST SP 800-22. Try each SRC, and slower clocks (more jitter builds up between
-   samples, so the bits should get better). Remove bias in software if needed, for example with a
-   von Neumann debiaser (keep the first bit of each `01` or `10` pair, drop `00` and `11`).
-3. **Shaped numbers**: set MODE 1 and a SHAPE, and read `uo_out` once every 8 clocks so readings do
+   samples, so the bits should get better).
+
+   To remove bias in software you can use a von Neumann debiaser: split the bits into non-overlapping
+   pairs, output the first bit of each `01` or `10` pair, drop `00` and `11`. Its output is unbiased
+   only if the raw bits are independent and share the same bias; it does not fix correlation between
+   bits, and it does not add entropy, so measure the raw bits' entropy first (NIST SP 800-90B).
+5. **Shaped numbers**: set MODE 1 and a SHAPE, and read `uo_out` once every 8 clocks so readings do
    not share bits. Histogram a few thousand readings and compare with the expected counts per 256:
    binomial 1, 8, 28, 56, 70, 56, 28, 8, 1; triangular 1, 2, ..., 16, ..., 2, 1; geometric 128, 64,
    32, 16, 8, 4, 2, 1, 1. Bias or correlation between bits shows up as a mismatch.
-4. **Ring frequency**: set MODE 2 and SRC 1, 2 or 3, reset, then measure `uo[4]` (about 3 to 5 MHz)
+6. **Ring frequency**: set MODE 2 and SRC 1, 2 or 3, reset, then measure `uo[4]` (about 3 to 5 MHz)
    with an oscilloscope or the RP2040 and multiply by 32.
 
 ## External hardware
 
-None. An oscilloscope helps for step 4.
+None. An oscilloscope helps for step 6.
