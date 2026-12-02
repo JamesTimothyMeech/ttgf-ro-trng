@@ -39,6 +39,8 @@ jobs:
 
   viewer:
     needs: gds
+    # Publishes the layout viewer to GitHub Pages, which a private repository does not have.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     permissions:
       pages: write      # to deploy to Pages
