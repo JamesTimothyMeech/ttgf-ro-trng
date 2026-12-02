@@ -15,10 +15,6 @@ SIM_BUILD				= sim_build/rtl
 VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES))
 # Behavioural ring cells with delay (the PDK models have none, see sim_cells.v):
 VERILOG_SOURCES += $(PWD)/sim_cells.v
-# Set FALLBACK=yes to simulate the LFSR build (RO_FALLBACK_LFSR):
-ifeq ($(FALLBACK),yes)
-COMPILE_ARGS    += -DRO_FALLBACK_LFSR
-endif
 
 else
 
