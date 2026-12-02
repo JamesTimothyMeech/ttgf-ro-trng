@@ -3,7 +3,7 @@ project:
   title:        "Ring-oscillator TRNG"      # Project title
   author:       "James T. Meech"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "True random bits from three ring oscillators, plus a binomial output and a ring frequency divider"      # One line description of what your project does
+  description:  "True random bits from three ring oscillators, shaped into binomial, triangular or geometric numbers"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     10000000       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -29,16 +29,16 @@ pinout:
   ui[2]: "MODE[1]"
   ui[3]: "SRC[0]"
   ui[4]: "SRC[1]"
-  ui[5]: ""
-  ui[6]: ""
+  ui[5]: "SHAPE[0]"
+  ui[6]: "SHAPE[1]"
   ui[7]: ""
 
   # Outputs
-  uo[0]: "bit[0] / ones[0] / ring/2"
-  uo[1]: "bit[1] / ones[1] / ring/4"
-  uo[2]: "bit[2] / ones[2] / ring/8"
-  uo[3]: "bit[3] / ones[3] / ring/16"
-  uo[4]: "bit[4] / 0 / ring/32"
+  uo[0]: "bit[0] / shaped[0] / ring/2"
+  uo[1]: "bit[1] / shaped[1] / ring/4"
+  uo[2]: "bit[2] / shaped[2] / ring/8"
+  uo[3]: "bit[3] / shaped[3] / ring/16"
+  uo[4]: "bit[4] / shaped[4] / ring/32"
   uo[5]: "bit[5] / 0 / newest bit"
   uo[6]: "bit[6] / 0 / 0"
   uo[7]: "bit[7] / 0 / 0"

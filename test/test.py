@@ -26,10 +26,23 @@ CLK_NS = 100  # 10 MHz sample clock
 RUN = 1 << 0
 MODE_BITS, MODE_SHIFT = 2, 1
 SRC_SHIFT = 3
+SHAPE_SHIFT = 5
+
+SHAPE_NAMES = ("binomial", "triangular", "geometric", "binomial (3)")
 
 
-def ui(run=0, mode=0, src=0):
-    return (RUN if run else 0) | (mode << MODE_SHIFT) | (src << SRC_SHIFT)
+def ui(run=0, mode=0, src=0, shape=0):
+    """ui_in value; SHAPE defaults to 0 (binomial) so MODE 1 is the popcount unless asked."""
+    return (RUN if run else 0) | (mode << MODE_SHIFT) | (src << SRC_SHIFT) | (shape << SHAPE_SHIFT)
+
+
+def shaped(bits, shape):
+    """Reference model of MODE 1: the shaped number made from the MODE 0 value `bits`."""
+    if shape == 1:  # triangular: low nibble + high nibble, 0..30
+        return (bits & 0xF) + (bits >> 4)
+    if shape == 2:  # geometric: 0s below the lowest 1, 0..7, or 8 if bits == 0
+        return (bits & -bits).bit_length() - 1 if bits else 8
+    return bin(bits).count("1")  # SHAPE 0 and 3: binomial, popcount 0..8
 
 
 def uo(dut):
@@ -86,7 +99,7 @@ async def test_reset(dut):
     await start(dut, run=0)
     for mode in range(4):
         for src in range(4):
-            await set_ui(dut, run=0, mode=mode, src=src)
+            await set_ui(dut, run=0, mode=mode, src=src, shape=0)
             assert uo(dut) == 0, f"MODE {mode} SRC {src}: uo_out = {uo(dut):#04x} after reset"
 
     # Hold reset low while clocking: still 0.
@@ -94,22 +107,27 @@ async def test_reset(dut):
     await ClockCycles(dut.clk, 4)
     await FallingEdge(dut.clk)
     for mode in range(4):
-        await set_ui(dut, run=0, mode=mode)
+        await set_ui(dut, run=0, mode=mode, shape=0)
         assert uo(dut) == 0, f"MODE {mode}: uo_out = {uo(dut):#04x} while in reset"
     dut.rst_n.value = 1
 
 
 @cocotb.test()
 async def test_stopped_outputs_zero(dut):
-    """With RUN = 0 each stopped ring outputs 0, so after reset and some clocks every MODE shows 0."""
+    """With RUN = 0 each stopped ring outputs 0, so after reset and some clocks the 8 bits are 0:
+    every MODE shows 0, except MODE 1 SHAPE 2 (geometric of all-zero bits), which shows 8."""
     await start(dut, run=0)
     for src in range(4):
         await set_ui(dut, run=0, mode=0, src=src)
         await ClockCycles(dut.clk, 10)
         await FallingEdge(dut.clk)
         for mode in range(4):
-            await set_ui(dut, run=0, mode=mode, src=src)
-            assert uo(dut) == 0, f"SRC {src} MODE {mode}: uo_out = {uo(dut):#04x} with RUN = 0"
+            for shape in range(4):
+                await set_ui(dut, run=0, mode=mode, src=src, shape=shape)
+                want = shaped(0, shape) if mode == 1 else 0
+                assert uo(dut) == want, (
+                    f"SRC {src} MODE {mode} SHAPE {shape}: uo_out = {uo(dut):#04x}, expected {want:#04x} with RUN = 0"
+                )
 
 
 # ------------------------------------------------------------------ RTL only (rings running)
@@ -129,22 +147,28 @@ async def test_mode0_shift(dut):
 
 
 @cocotb.test(skip=GL)
-async def test_mode1_popcount_and_mode3(dut):
-    """MODE 1 is the popcount of the MODE 0 value; MODE 3 equals MODE 0 (no clock edge between)."""
+async def test_mode1_shapes_and_mode3(dut):
+    """MODE 1 with each SHAPE matches the reference model applied to the MODE 0 value read at the
+    same moment (no clock edge between); MODE 3 equals MODE 0 whatever SHAPE is."""
     await start(dut, run=1, mode=0, src=0)
-    seen = set()
-    for i in range(40):
+    seen = {shape: set() for shape in range(4)}
+    for i in range(100):
         await FallingEdge(dut.clk)
         await set_ui(dut, run=1, mode=0, src=0)
         m0 = uo(dut)
-        await set_ui(dut, run=1, mode=1, src=0)
-        m1 = uo(dut)
-        await set_ui(dut, run=1, mode=3, src=0)
+        for shape in range(4):
+            await set_ui(dut, run=1, mode=1, src=0, shape=shape)
+            m1 = uo(dut)
+            want = shaped(m0, shape)
+            assert m1 == want, (
+                f"cycle {i}: MODE 1 SHAPE {shape} ({SHAPE_NAMES[shape]}) = {m1}, expected {want} from bits {m0:08b}"
+            )
+            seen[shape].add(m1)
+        await set_ui(dut, run=1, mode=3, src=0, shape=3)
         m3 = uo(dut)
-        assert m1 == bin(m0).count("1"), f"cycle {i}: MODE 1 = {m1}, popcount({m0:08b}) = {bin(m0).count('1')}"
         assert m3 == m0, f"cycle {i}: MODE 3 = {m3:08b}, MODE 0 = {m0:08b}"
-        seen.add(m1)
-    assert len(seen) > 1, f"popcount never changed: {seen}"
+    for shape in range(4):
+        assert len(seen[shape]) > 1, f"SHAPE {shape} ({SHAPE_NAMES[shape]}) never changed: {seen[shape]}"
 
 
 @cocotb.test(skip=GL)
@@ -206,7 +230,7 @@ async def test_run0_stops_rings(dut):
     await ClockCycles(dut.clk, 12)
     await FallingEdge(dut.clk)
     for mode in (0, 1, 3):
-        await set_ui(dut, run=0, mode=mode, src=0)
+        await set_ui(dut, run=0, mode=mode, src=0, shape=0)
         assert uo(dut) == 0, f"MODE {mode}: uo_out = {uo(dut):#04x}, expected 0 with RUN = 0"
     # Running again restarts the rings.
     await set_ui(dut, run=1, mode=2, src=1)

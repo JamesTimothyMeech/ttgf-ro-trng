@@ -7,25 +7,39 @@ chip samples the rings and shifts one random bit into an 8-bit register.
 `uo_out` shows one of three things, chosen by MODE:
 
 - **Random bits**: the last 8 bits, newest in `uo[0]`.
-- **Count of ones**: how many of those 8 bits are 1 (0 to 8). For fair, independent bits this is a
-  Binomial(8, 1/2) random number: mean 4, a rough bell curve.
+- **Shaped random numbers**: the 8 bits turned into a random number with one of three shapes (see
+  below).
 - **Ring frequency**: the selected ring's frequency divided by 2, 4, 8, 16 and 32, to measure how the
   rings change with supply voltage and temperature.
+
+### Shapes
+
+All three are made from the same 8 random bits. For fair, independent bits:
+
+| SHAPE | Name       | Value                                         | Range  | Shape                                      |
+| ----- | ---------- | --------------------------------------------- | ------ | ------------------------------------------ |
+| 0     | binomial   | how many of the 8 bits are 1                  | 0 to 8 | bell curve, most likely 4                  |
+| 1     | triangular | low 4 bits + high 4 bits                      | 0 to 30 | triangle, most likely 15                  |
+| 2     | geometric  | how many 0s before the first 1 (from `uo[0]`) | 0 to 8 | 0 half the time, 1 a quarter, 2 an eighth, ... (8 if all are 0) |
+
+SHAPE 3 is the same as 0. Straight after reset all 8 bits are 0, so the geometric shape reads 8. The geometric shape is the discrete version of the exponential distribution,
+and triangles are the building block of piecewise-linear random number generators.
 
 ### Inputs
 
 | Pin       | Name | Function                                                              |
 | --------- | ---- | --------------------------------------------------------------------- |
 | `ui[0]`   | RUN  | 1 = rings run                                                         |
-| `ui[2:1]` | MODE | 0 = random bits, 1 = count of ones, 2 = ring frequency, 3 = same as 0 |
+| `ui[2:1]` | MODE | 0 = random bits, 1 = shaped number, 2 = ring frequency, 3 = same as 0 |
 | `ui[4:3]` | SRC  | 0 = all three rings XORed, 1 = ring A, 2 = ring B, 3 = ring C         |
+| `ui[6:5]` | SHAPE | in MODE 1: 0 = binomial, 1 = triangular, 2 = geometric, 3 = same as 0 |
 
 ### Outputs
 
 | MODE | `uo[7:0]`                                                   |
 | ---- | ----------------------------------------------------------- |
 | 0, 3 | the last 8 random bits, newest in `uo[0]`                   |
-| 1    | `{0000, count of ones}`                                     |
+| 1    | the shaped number (0 to 30), zero-extended                  |
 | 2    | `{0, 0, newest bit, ring/32, ring/16, ring/8, ring/4, ring/2}` |
 
 In MODE 2, SRC 0 and 1 both show ring A. The newest bit in MODE 2 is one clock ahead of MODE 0: it is the
@@ -39,9 +53,10 @@ bit that moves into `uo[0]` on the next clock. A stopped ring outputs 0.
    `ent`, `dieharder` or NIST SP 800-22. Try each SRC, and slower clocks (more jitter builds up between
    samples, so the bits should get better). Remove bias in software if needed, for example with a
    von Neumann debiaser (keep the first bit of each `01` or `10` pair, drop `00` and `11`).
-3. **Count of ones**: set MODE 1 and read `uo[3:0]` once every 8 clocks. A histogram of a few thousand
-   readings should be close to 1 : 8 : 28 : 56 : 70 : 56 : 28 : 8 : 1. Bias moves it off-centre;
-   correlation between bits makes it too narrow or too wide.
+3. **Shaped numbers**: set MODE 1 and a SHAPE, and read `uo_out` once every 8 clocks so readings do
+   not share bits. Histogram a few thousand readings and compare with the expected counts per 256:
+   binomial 1, 8, 28, 56, 70, 56, 28, 8, 1; triangular 1, 2, ..., 16, ..., 2, 1; geometric 128, 64,
+   32, 16, 8, 4, 2, 1, 1. Bias or correlation between bits shows up as a mismatch.
 4. **Ring frequency**: set MODE 2 and SRC 1, 2 or 3, reset, then measure `uo[4]` (about 3 to 5 MHz)
    with an oscilloscope or the RP2040 and multiply by 32.
 

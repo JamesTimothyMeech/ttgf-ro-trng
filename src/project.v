@@ -10,7 +10,7 @@
  *   ui_in[0]    RUN   1 = rings run (they also stop while rst_n is low)
  *   ui_in[2:1]  MODE  what uo_out shows:
  *                       0 = the last 8 random bits (newest in uo_out[0])
- *                       1 = how many of those 8 bits are 1 (0 to 8)
+ *                       1 = a random number with the shape chosen by SHAPE
  *                       2 = the selected ring's frequency divided by 2, 4, 8, 16, 32 on
  *                           uo_out[0..4], and the newest random bit on uo_out[5]
  *                       3 = same as 0
@@ -18,6 +18,12 @@
  *                       0 = all three rings XORed together
  *                       1 = ring A only, 2 = ring B only, 3 = ring C only
  *                     In MODE 2, SRC 0 and 1 both select ring A.
+ *   ui_in[6:5]  SHAPE the distribution shown in MODE 1, all made from the last 8 bits:
+ *                       0 = binomial:   how many of the 8 bits are 1 (0 to 8)
+ *                       1 = triangular: low 4 bits + high 4 bits (0 to 30)
+ *                       2 = geometric:  how many 0s come before the first 1, counting
+ *                                       from the newest bit (0 to 7; 8 if all are 0)
+ *                       3 = same as 0
  */
 
 `default_nettype none
@@ -32,6 +38,7 @@ module tt_um_jamestimothymeech_ro_trng (
   wire       run = ui_in[0];
   wire [1:0] mode = ui_in[2:1];
   wire [1:0] src = ui_in[4:3];
+  wire [1:0] shape = ui_in[6:5];
 
   // ---------------------------------------------------------------- the rings
   /* verilator lint_off UNOPTFLAT */
@@ -69,10 +76,36 @@ module tt_um_jamestimothymeech_ro_trng (
       bits <= {bits[6:0], sync[1]};
     end
 
-  // ---------------------------------------------------------------- binomial sample
-  // The sum of 8 fair random bits is Binomial(8, 1/2): mean 4, variance 2, a coarse bell curve.
-  wire [3:0] ones = {3'b000, bits[0]} + {3'b000, bits[1]} + {3'b000, bits[2]} + {3'b000, bits[3]} +
-                    {3'b000, bits[4]} + {3'b000, bits[5]} + {3'b000, bits[6]} + {3'b000, bits[7]};
+  // ---------------------------------------------------------------- shaped random numbers
+  // All three are built from the same 8 random bits, so read one value every 8 clocks.
+
+  // Binomial(8, 1/2): the sum of 8 fair bits. Mean 4, a coarse bell curve.
+  wire [3:0] binomial = {3'b000, bits[0]} + {3'b000, bits[1]} + {3'b000, bits[2]} + {3'b000, bits[3]} +
+                        {3'b000, bits[4]} + {3'b000, bits[5]} + {3'b000, bits[6]} + {3'b000, bits[7]};
+
+  // Triangular: the sum of two uniform numbers from 0 to 15. Most likely 15, falling off
+  // linearly to 0 and 30.
+  wire [4:0] triangular = {1'b0, bits[3:0]} + {1'b0, bits[7:4]};
+
+  // Geometric(1/2): the number of 0s before the first 1. Each value is half as likely as
+  // the one before (1/2, 1/4, 1/8, ...): a discrete exponential distribution.
+  reg [3:0] geometric;
+  always @(*)
+    casez (bits)
+      8'b???????1: geometric = 4'd0;
+      8'b??????10: geometric = 4'd1;
+      8'b?????100: geometric = 4'd2;
+      8'b????1000: geometric = 4'd3;
+      8'b???10000: geometric = 4'd4;
+      8'b??100000: geometric = 4'd5;
+      8'b?1000000: geometric = 4'd6;
+      8'b10000000: geometric = 4'd7;
+      default:     geometric = 4'd8;
+    endcase
+
+  wire [7:0] shaped = (shape == 2'd1) ? {3'b000, triangular} :
+                      (shape == 2'd2) ? {4'b0000, geometric} :
+                                        {4'b0000, binomial};
 
   // ---------------------------------------------------------------- frequency divider
   // A 5-bit ripple counter clocked by the ring itself, so the ring frequency (~100-150 MHz)
@@ -87,11 +120,11 @@ module tt_um_jamestimothymeech_ro_trng (
   toggle_ff div4 (.clk(~div[3]), .rst_n(rst_n), .q(div[4]));
 
   // ---------------------------------------------------------------- outputs
-  assign uo_out = (mode == 2'd1) ? {4'b0000, ones} :
+  assign uo_out = (mode == 2'd1) ? shaped :
                   (mode == 2'd2) ? {2'b00, sync[1], div} :
                                    bits;
 
-  wire _unused = &{ui_in[7:5], 1'b0};
+  wire _unused = &{ui_in[7], 1'b0};
 
 endmodule
 

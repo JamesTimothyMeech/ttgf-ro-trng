@@ -3,11 +3,12 @@
 # Ring-oscillator random number generator
 
 A true random number generator in a Tiny Tapeout micro tile (GF180MCU, shuttle TTGF26e). Three free-running
-ring oscillators are sampled by the clock, one random bit per clock. The chip can also output the count of ones
-in the last 8 bits (a Binomial(8, 1/2) random number) and each ring's frequency divided by 32.
+ring oscillators are sampled by the clock, one random bit per clock. The chip can also turn the last 8 bits into a
+binomial, triangular or geometric random number, and output each ring's frequency divided by 32.
 
 - [How it works and how to test](docs/info.md)
-- [src/project.v](src/project.v): sampling, outputs and frequency divider
+- [Measurements to make on the silicon](docs/measurements.md)
+- [src/project.v](src/project.v): sampling, shaped outputs and frequency divider
 - [src/ring_osc.v](src/ring_osc.v): the three rings
 
 ## Notes on the ring oscillators
