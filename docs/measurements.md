@@ -19,8 +19,6 @@ Chips for TTGF26e are expected around 2027-05-12, with shipping estimated for 20
 5. **Ring coupling and attacks.** Check whether the three rings' frequency ratios stay fixed (weak
    locking). Inject a small sine on the supply near a ring frequency and look for bias: the
    frequency-injection attack of Markettos and Moore (2009).
-6. **Chip-to-chip variation.** With several chips, compare ring frequencies and single-ring bias: the idea
-   behind ring-oscillator PUFs.
 7. **Energy per random bit.** Supply current with the rings on and off, then energy per bit and per shaped
    sample, compared with software on a microcontroller.
 8. **Start-up.** Toggle RUN many times and record the first bits after each start: are they predictable,
