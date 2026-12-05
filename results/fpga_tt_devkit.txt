@@ -1,0 +1,27 @@
+# tt_um_jamestimothymeech_ro_trng on the TT FPGA Development Kit (iCE40UP5K, RP2350 demoboard, SDK ttdbv3 2026-01-13), 2026-12-05
+# Bitstream: fpga/ (each GF180 ring cell = one iCE40 LUT), yowasp-yosys 0.62 + nextpnr-ice40 --ignore-loops
+# Test: test/board/ro_fpga_test.py, single project clocks from the RP2350
+# iCE40 LUTs and routing are not GF180 cells: these numbers check the logic and the test method,
+# not the entropy of the chip. lag-1 corr is the Pearson correlation of each bit with the next
+# (0 for independent bits whatever their bias); |r| < 2/sqrt(n) is what independent bits give.
+
+== behaviour checks
+PASS reset: every MODE/SRC reads 0  []
+PASS RUN=0: outputs 0 (geometric 8)  []
+PASS MODE 0: shifts 1 bit per clock  0 bad of 200
+PASS MODE 1 shapes = model, MODE 3 = MODE 0  0 mismatches; distinct values [8, 28, 7, 8]
+PASS MODE 2: newest bit and uo[7:6] = 0  0 bad of 200
+== ring frequencies (PIO counts uo[4] = ring/32 for 200 ms)
+ring MHz: {'A': 29.3, 'A via SRC 0': 29.3, 'C': 18.4, 'B': 23.2}
+PASS rings run, A > B > C (11/13/17 stages)  A 29.3, B 23.2, C 18.4 MHz; ratios A/B 1.26 (13/11 = 1.18), B/C 1.26 (17/13 = 1.31)
+PASS SRC 0 in MODE 2 is ring A
+PASS RUN=0 stops the rings
+== random bits, slow single clocks
+PASS SRC 0 (XOR of A,B,C) live  p(1) = 0.5084, lag-1 corr = +0.0108 over 16000 bits (2/sqrt(n) = 0.0158)
+PASS SRC 1 (ring A) live  p(1) = 0.4857, lag-1 corr = -0.0079 over 16000 bits (2/sqrt(n) = 0.0158)
+PASS SRC 2 (ring B) live  p(1) = 0.4486, lag-1 corr = +0.0021 over 16000 bits (2/sqrt(n) = 0.0158)
+PASS SRC 3 (ring C) live  p(1) = 0.4876, lag-1 corr = +0.0026 over 16000 bits (2/sqrt(n) = 0.0158)
+== shaped histograms (MODE 1, SRC 0)
+binomial: counts [6, 68, 249, 574, 700, 549, 324, 80, 10], expected [10, 80, 280, 560, 700, 560, 280, 80, 10], chi2 = 14.3 (8 dof; 5% limit 15.5)
+geometric: counts [1261, 663, 324, 159, 72, 32, 25, 12, 12], expected [1280, 640, 320, 160, 80, 40, 20, 10, 10], chi2 = 5.6 (8 dof; 5% limit 15.5)
+RESULT 12/12 checks passed

@@ -1,0 +1,35 @@
+name: fpga
+
+# Shaped like the TT template's fpga.yaml, but the build step is our own `make -C fpga`:
+# TT's tt-gds-action/fpga/ice40up5k cannot build this design, because its FPGA top level
+# wires ena and uio ports that a micro tile does not have, and it has no FPGA versions of
+# the GF180 ring cells (fpga/fpga_cells.v makes each one an iCE40 LUT).
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  fpga:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: install oss-cad-suite
+        uses: YosysHQ/setup-oss-cad-suite@v4
+
+      - name: FPGA bitstream for the TT FPGA Development Kit (ICE40UP5K)
+        run: make -C fpga YOSYS=yosys
+
+      - name: Upload the bitstream
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fpga_bitstream
+          path: |
+            fpga/build/*
+            src/*
+            info.yaml
+            LICENSE

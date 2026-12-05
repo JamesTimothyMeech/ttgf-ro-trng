@@ -9,6 +9,10 @@ See below to get started or for more information, check the [website](https://ti
   simulation. The PDK's own cell models have no delay, so in gate-level simulation the tests keep the
   rings stopped (RUN = 0) and skip everything that needs them.
 - The testbench drives `rst_n` high and then low, so the asynchronous reset sees a falling edge.
+- On the TT FPGA Development Kit: `make` in `../fpga` builds the design with each ring cell as
+  one iCE40 LUT, and `board/ro_fpga_test.py` runs the same checks on the real pins, plus ring
+  frequencies and bit statistics (instructions at its top). Results: `../results/fpga_tt_devkit.txt`.
+  iCE40 rings are not GF180 rings, so this checks the logic, not the chip's entropy.
 - `make` cannot handle a path that contains spaces. Run it from a path without spaces (for example a
   symbolic link in `/tmp`).
 
