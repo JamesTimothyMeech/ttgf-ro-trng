@@ -36,6 +36,17 @@ def shaped(bits, shape):
     return bin(bits).count('1')
 
 
+def lag1_corr(n, ones, first, last, s11):
+    """Pearson correlation of each bit with the next, from streamed counts: n bits, `ones`
+    of them 1, the first and last bit, and s11 = number of neighbouring (1, 1) pairs.
+    0 for independent bits whatever their bias; None if a sequence is constant."""
+    m = n - 1                              # pairs (b[i], b[i+1])
+    px = (ones - last) / m                 # mean of b[0 .. n-2]
+    py = (ones - first) / m                # mean of b[1 .. n-1]
+    var = px * (1 - px) * py * (1 - py)
+    return None if var == 0 else (s11 / m - px * py) / var ** 0.5
+
+
 def check(name, ok, detail=''):
     results.append((name, ok))
     print(('PASS ' if ok else 'FAIL ') + name + ('  ' + detail if detail else ''))
@@ -177,22 +188,25 @@ def run(project='ro_trng'):
         b.reset(run=1, mode=0, src=src)
         b.clock(3)
         print(f'  sampling SRC {src} ...')
-        n = ones = same = 0
-        last = None
+        n = ones = s11 = 0
+        first = last = None
         for _ in range(2000):              # 16,000 bits, one 8-bit reading per 8 clocks
             b.clock(8)
             v = b.uo()
             for i in range(7, -1, -1):     # oldest bit first
                 bit = (v >> i) & 1
                 ones += bit
-                if last is not None:
-                    same += bit == last
+                if last is None:
+                    first = bit
+                else:
+                    s11 += bit & last
                 last = bit
                 n += 1
-        corr = (2 * same - (n - 1)) / (n - 1)  # +1 all equal, -1 alternating, 0 independent
+        corr = lag1_corr(n, ones, first, last, s11)
         name = 'XOR of A,B,C' if src == 0 else 'ring ' + 'ABC'[src - 1]
+        corr_txt = 'n/a (constant)' if corr is None else f'{corr:+.4f}'
         check(f'SRC {src} ({name}) live', 0 < ones < n,
-              f'p(1) = {ones / n:.4f}, serial corr = {corr:+.4f} over {n} bits')
+              f'p(1) = {ones / n:.4f}, lag-1 corr = {corr_txt} over {n} bits (2/sqrt(n) = {2 / n ** 0.5:.4f})')
 
     print('== shaped histograms (MODE 1, SRC 0)')
     # 8. Shaped histograms (MODE 1, read once per 8 clocks), SRC 0.
