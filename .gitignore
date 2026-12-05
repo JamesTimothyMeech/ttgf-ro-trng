@@ -14,3 +14,4 @@ test/gate_level_netlist.v
 tt
 sweep/point.json
 sweep_result.json
+fpga/build/
