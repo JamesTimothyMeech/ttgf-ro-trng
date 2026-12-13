@@ -22,8 +22,10 @@ ap.add_argument('--bits', type=int, default=1_000_000, help='bits to keep (800-9
 ap.add_argument('--port', default='/dev/ttyACM0')
 ap.add_argument('--project', default='ro_trng', help='bitstream name (FPGA) or chip project')
 args = ap.parse_args()
+if args.bits <= 0 or args.bits % 8:
+    ap.error('--bits must be a positive multiple of 8 (bits are stored 8 per byte)')
 
-nbytes = (args.bits + 7) // 8 + 4          # + the dropped first word
+nbytes = args.bits // 8 + 4          # + the dropped first word
 port = serial.Serial(args.port, timeout=10 + 2 * args.bits / args.clk_hz)  # the capture runs first
 port.write(b'\x03\x03')                    # stop whatever is running in the REPL
 time.sleep(0.5)
@@ -45,7 +47,7 @@ if len(data) != n or port.read(6) != b'ROEND\n':
 
 # The board packs 8 bits per byte with the oldest in bit 7, so the bytes are already in
 # MSB-first order. Drop the first 32-bit word.
-data = data[4:4 + (args.bits + 7) // 8]
+data = data[4:4 + args.bits // 8]
 with open(args.out, 'wb') as f:
     f.write(data)
 ones = sum(bin(b).count('1') for b in data)
