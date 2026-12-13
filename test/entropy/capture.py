@@ -16,7 +16,7 @@ import serial
 
 ap = argparse.ArgumentParser()
 ap.add_argument('out', help='output file (packed bits, MSB first)')
-ap.add_argument('--src', type=int, default=0, help='0 = rings XORed, 1/2/3 = ring A/B/C')
+ap.add_argument('--src', type=int, default=0, choices=range(4), help='0 = rings XORed, 1/2/3 = ring A/B/C')
 ap.add_argument('--clk-hz', type=float, default=1e6, help='project clock (sample rate)')
 ap.add_argument('--bits', type=int, default=1_000_000, help='bits to keep (800-90B needs 1M)')
 ap.add_argument('--port', default='/dev/ttyACM0')

@@ -38,6 +38,8 @@ def ui(run=0, mode=0, src=0, shape=0):
 
 
 def run(nbytes, src=0, pio_hz=16_000_000, project='ro_trng'):
+    if src not in (0, 1, 2, 3):        # SRC is 2 bits; more would spill into SHAPE
+        raise ValueError('src must be 0 to 3')
     t = DemoBoard.get()
     getattr(t.shuttle, project).enable()   # loads /bitstreams/<project>.bin on FPGA boards
     t.mode = RPMode.ASIC_RP_CONTROL        # set the ui_in DIP switches OFF
