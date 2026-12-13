@@ -50,10 +50,12 @@ individual estimators, and the dependence behind them, can still differ.
 | A ^ B ^ C | 1MHz | 0.319 | 0.969 | 1.000 | 0.917 | 0.500 | **0.319** | 0.462 | 0.978 | 0.348 | 0.323 | 0.937 |
 | A ^ B ^ C | 100kHz | 0.439 | 0.970 | 1.000 | 0.699 | **0.439** | 0.582 | 0.855 | 0.982 | 0.791 | 0.693 | 0.694 |
 | A ^ B ^ C | 10kHz | 0.818 | 0.969 | 0.881 | 0.969 | **0.818** | 0.922 | 0.995 | 0.981 | 0.994 | 0.969 | 0.969 |
+| A ^ B ^ C | 1kHz | 0.828 | 0.969 | 0.886 | 0.970 | **0.828** | 0.912 | 0.912 | 0.983 | 0.996 | 0.970 | 0.970 |
 | ring A | 4MHz | 0.049 | 0.961 | **0.049** | 0.099 | 0.079 | 0.116 | 0.127 | 0.963 | 0.093 | 0.085 | 0.093 |
 | ring A | 1MHz | 0.119 | 0.970 | 0.143 | 0.428 | 0.145 | 0.153 | 0.219 | 0.976 | 0.188 | **0.119** | 0.431 |
 | ring A | 100kHz | 0.204 | 0.968 | 0.638 | 0.890 | **0.204** | 0.333 | 0.538 | 0.847 | 0.506 | 0.330 | 0.877 |
 | ring A | 10kHz | 0.790 | 0.969 | 0.837 | 0.967 | **0.790** | 0.860 | 0.994 | 0.981 | 0.992 | 0.956 | 0.969 |
+| ring A | 1kHz | 0.828 | 0.970 | 0.895 | 0.971 | **0.828** | 0.936 | 0.896 | 0.983 | 0.996 | 0.971 | 0.970 |
 | ring B | 4MHz | 0.048 | 0.859 | 1.000 | 0.236 | 0.127 | 0.089 | 0.098 | 0.860 | 0.088 | **0.048** | 0.235 |
 | ring B | 1MHz | 0.136 | 0.859 | 1.000 | 0.704 | 0.140 | 0.171 | 0.197 | 0.860 | 0.227 | **0.136** | 0.706 |
 | ring B | 100kHz | 0.165 | 0.859 | 1.000 | 0.365 | **0.165** | 0.240 | 0.425 | 0.860 | 0.280 | 0.280 | 0.276 |
@@ -63,15 +65,16 @@ individual estimators, and the dependence behind them, can still differ.
 | ring C | 100kHz | 0.099 | 0.948 | **0.099** | 0.192 | 0.116 | 0.101 | 0.201 | 0.163 | 0.143 | 0.142 | 0.143 |
 | ring C | 10kHz | 0.465 | 0.948 | 0.579 | 0.848 | **0.465** | 0.606 | 0.854 | 0.847 | 0.680 | 0.595 | 0.680 |
 
-The 1 kHz captures (A ^ B ^ C and ring A) are being redone: the first ones used a PIO
-divider of 8312.5, which stretches every other PIO cycle by one system clock, so their
-sample spacing was not steady.
+The 1 kHz captures were redone. The first ones used a PIO divider of 8312.5, which stretches
+every other PIO cycle by one system clock, so their sample spacing was not steady. They
+scored 0.808 (A ^ B ^ C) and 0.834 (ring A), close to the redone 0.828 and 0.828, so the
+fractional divider made little difference here.
 
 ## Reading it
 
 - **Entropy rises as sampling slows.** A ^ B ^ C goes 0.246 (4 MHz), 0.319 (1 MHz),
-  0.439 (100 kHz), and 0.818 (10 kHz), close to the os.urandom reference (0.837). Ring A alone
-  goes from 0.049 (4 MHz) to 0.790 (10 kHz).
+  0.439 (100 kHz), 0.818 (10 kHz) and 0.828 (1 kHz), close to the os.urandom reference (0.837).
+  Ring A alone goes from 0.049 (4 MHz) to 0.790 (10 kHz) and 0.828 (1 kHz).
 - **At fast rates the bits are balanced but predictable.** MCV is about 0.95 to 0.97
   (ring B about 0.86, from its p(1) = 0.45), but the prediction, tuple and compression
   estimators find long runs that follow from the bits before them. That fits a ring's phase
