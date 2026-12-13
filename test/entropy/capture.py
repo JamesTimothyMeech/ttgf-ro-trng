@@ -38,7 +38,7 @@ while not seen.endswith(b'ROSTART '):      # skip the REPL echo and SDK log line
     if not c:
         sys.exit('timeout waiting for ROSTART: is ro_capture.py on the board?')
     seen = (seen + c)[-4096:]
-n, actual_pio_hz = map(int, port.readline().split())
+n, sys_hz, div = map(int, port.readline().split())
 data = port.read(n)
 if len(data) != n or port.read(6) != b'ROEND\n':
     sys.exit(f'short capture: {len(data)} of {n} bytes')
@@ -49,5 +49,5 @@ data = data[4:4 + (args.bits + 7) // 8]
 with open(args.out, 'wb') as f:
     f.write(data)
 ones = sum(bin(b).count('1') for b in data)
-print(f'{args.out}: {len(data) * 8} bits, src {args.src}, clk {actual_pio_hz / 16 / 1e6:.4f} MHz, '
+print(f'{args.out}: {len(data) * 8} bits, src {args.src}, clk {sys_hz / div / 16 / 1e6:.6f} MHz (PIO divider {div}.0), '
       f'p(1) = {ones / (len(data) * 8):.4f}', file=sys.stderr)

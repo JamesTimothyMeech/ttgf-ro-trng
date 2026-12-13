@@ -11,16 +11,18 @@ chip at bring-up.
 
 - Each capture: 1,000,000 consecutive bits, MODE 0, sampled at a steady project clock made
   by a PIO (133 MHz / whole-number divider: 4.156 MHz, 1.039 MHz, 100.2 kHz, 10.0 kHz,
-  1.0 kHz).
+  1.0 kHz). The PIO divider is a whole number for every capture: `ro_capture.py` writes
+  the divider register itself and checks it.
 - Samples are 1-bit symbols. `H_original` is the min-entropy per raw bit: the minimum of
   the ten estimators (the limiting one in bold).
 - The restart tests and the IID track were not run.
 
-## Control: what perfect bits score
+## Control: a reference measurement
 
 The same tool on 1,000,000 bits from the operating system's generator (`os.urandom`,
-`control/urandom.raw`) gives **H_original = 0.837**, not 1.0. The Compression estimator,
-which has to stay conservative across all sources, reads low on 1M bit-sized samples:
+`control/urandom.raw`) gives **H_original = 0.837**, not 1.0. `H_original` is a
+conservative lower bound on min-entropy, not a test of fit, and for this source the
+Compression estimator gives the lowest value:
 
 | Estimator | os.urandom |
 |---|---|
@@ -35,8 +37,10 @@ which has to stay conservative across all sources, reads low on 1M bit-sized sam
 | Multi Markov Model with Counting (MultiMMC) | 0.996 |
 | LZ78Y | 0.997 |
 
-So about 0.84 is the ceiling for this test at this sample size. A source scoring near it is
-indistinguishable from ideal by 800-90B, apart from any bias the MCV estimate shows.
+This is one measurement, used here only as a scale: it shows how far below 1.0 the tool
+puts a good generator at this sample size. A capture with a similar `H_original` gets a
+similar conservative estimate, but that does not make it equivalent to ideal bits: the
+individual estimators, and the dependence behind them, can still differ.
 
 ## FPGA results
 
@@ -46,12 +50,10 @@ indistinguishable from ideal by 800-90B, apart from any bias the MCV estimate sh
 | A ^ B ^ C | 1MHz | 0.319 | 0.969 | 1.000 | 0.917 | 0.500 | **0.319** | 0.462 | 0.978 | 0.348 | 0.323 | 0.937 |
 | A ^ B ^ C | 100kHz | 0.439 | 0.970 | 1.000 | 0.699 | **0.439** | 0.582 | 0.855 | 0.982 | 0.791 | 0.693 | 0.694 |
 | A ^ B ^ C | 10kHz | 0.818 | 0.969 | 0.881 | 0.969 | **0.818** | 0.922 | 0.995 | 0.981 | 0.994 | 0.969 | 0.969 |
-| A ^ B ^ C | 1kHz | 0.808 | 0.969 | 0.885 | 0.968 | **0.808** | 0.903 | 0.996 | 0.982 | 0.994 | 0.970 | 0.969 |
 | ring A | 4MHz | 0.049 | 0.961 | **0.049** | 0.099 | 0.079 | 0.116 | 0.127 | 0.963 | 0.093 | 0.085 | 0.093 |
 | ring A | 1MHz | 0.119 | 0.970 | 0.143 | 0.428 | 0.145 | 0.153 | 0.219 | 0.976 | 0.188 | **0.119** | 0.431 |
 | ring A | 100kHz | 0.204 | 0.968 | 0.638 | 0.890 | **0.204** | 0.333 | 0.538 | 0.847 | 0.506 | 0.330 | 0.877 |
 | ring A | 10kHz | 0.790 | 0.969 | 0.837 | 0.967 | **0.790** | 0.860 | 0.994 | 0.981 | 0.992 | 0.956 | 0.969 |
-| ring A | 1kHz | 0.834 | 0.973 | 0.898 | 0.975 | **0.834** | 0.922 | 0.977 | 0.985 | 0.997 | 0.973 | 0.973 |
 | ring B | 4MHz | 0.048 | 0.859 | 1.000 | 0.236 | 0.127 | 0.089 | 0.098 | 0.860 | 0.088 | **0.048** | 0.235 |
 | ring B | 1MHz | 0.136 | 0.859 | 1.000 | 0.704 | 0.140 | 0.171 | 0.197 | 0.860 | 0.227 | **0.136** | 0.706 |
 | ring B | 100kHz | 0.165 | 0.859 | 1.000 | 0.365 | **0.165** | 0.240 | 0.425 | 0.860 | 0.280 | 0.280 | 0.276 |
@@ -61,27 +63,35 @@ indistinguishable from ideal by 800-90B, apart from any bias the MCV estimate sh
 | ring C | 100kHz | 0.099 | 0.948 | **0.099** | 0.192 | 0.116 | 0.101 | 0.201 | 0.163 | 0.143 | 0.142 | 0.143 |
 | ring C | 10kHz | 0.465 | 0.948 | 0.579 | 0.848 | **0.465** | 0.606 | 0.854 | 0.847 | 0.680 | 0.595 | 0.680 |
 
+The 1 kHz captures (A ^ B ^ C and ring A) are being redone: the first ones used a PIO
+divider of 8312.5, which stretches every other PIO cycle by one system clock, so their
+sample spacing was not steady.
+
 ## Reading it
 
-- **Sample slowly enough and the rings reach the ceiling.** A ^ B ^ C goes 0.246 (4 MHz),
-  0.319 (1 MHz), 0.439 (100 kHz), then 0.818 (10 kHz) and 0.808 (1 kHz), level with the
-  control. Ring A alone reaches 0.834 at 1 kHz.
+- **Entropy rises as sampling slows.** A ^ B ^ C goes 0.246 (4 MHz), 0.319 (1 MHz),
+  0.439 (100 kHz), and 0.818 (10 kHz), close to the os.urandom reference (0.837). Ring A alone
+  goes from 0.049 (4 MHz) to 0.790 (10 kHz).
 - **At fast rates the bits are balanced but predictable.** MCV is about 0.95 to 0.97
-  everywhere (ring B about 0.86, from its p(1) = 0.45), but the prediction, tuple and
-  compression estimators find long runs that follow from the bits before them. That is a
-  ring's phase advancing by a nearly fixed step per sample and beating against the clean,
-  crystal-derived sampling clock. Too little jitter builds up between fast samples to hide
-  it: at 1 MHz ring A runs only about 29 periods per sample.
-- **The structure disappears between 100 kHz and 10 kHz**, faster than the square-root
-  growth of accumulated jitter alone would suggest. At 10 kHz and below, the estimators
-  other than Compression read about 0.97, close to the bias limit.
+  (ring B about 0.86, from its p(1) = 0.45), but the prediction, tuple and compression
+  estimators find long runs that follow from the bits before them. That fits a ring's phase
+  advancing by a nearly fixed step per sample and beating against the steady,
+  crystal-derived sampling clock, with too little jitter building up between fast samples
+  to hide it: at 1 MHz ring A runs only about 29 periods per sample.
+- **Slower sampling reduces the structure but does not remove it.** Between 100 kHz and
+  10 kHz most prediction, tuple and compression estimates rise sharply, but some stay well
+  below MCV at 10 kHz: ring C's MultiMMC is 0.595 (MCV 0.948), ring B's prediction
+  estimates are about 0.74 (MCV 0.857), and even ring A's Collision estimate is 0.837
+  (MCV 0.969).
 - **XOR helps at fast rates** (0.25 to 0.44 against 0.05 to 0.20 for single rings), less
   than three independent rings would give. Shared supply and coupling on the FPGA probably
   make them partly dependent. Ring C dips at 100 kHz (0.099), then recovers at 10 kHz.
-- **Ring B is limited by its bias** (MCV 0.857) and only reaches 0.587 at 10 kHz.
-- For full-entropy output a conditioner is still needed: the design has none on chip, and
-  even the best captures carry the usual slight bias. Off chip, compressing about 2 raw bits
-  per output bit at 10 kHz would leave margin.
+- **Ring B is biased and also dependent.** Its p(1) = 0.45 caps MCV at 0.857, but its
+  overall 10 kHz estimate (0.587) is set by the Compression estimator, with prediction
+  estimates about 0.74, so it has dependence beyond the bias.
+- **A conditioner is still needed for full-entropy output.** The design has none on chip,
+  and every capture scores well under 1 bit per bit. On these numbers, an off-chip
+  conditioner compressing at least 2 raw bits per output bit at 10 kHz would leave margin.
 
 ## Reproduce
 

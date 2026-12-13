@@ -16,6 +16,8 @@ from ttboard.demoboard import DemoBoard
 PROJECT_CLK = 16   # RP2350 GPIO wired to the project clock
 UO_OUT0 = 33       # uo_out[0..7] are GPIO 33..40
 DREQ_PIO1_RX0 = 12 # PIO1 state machine 0 (StateMachine 4) RX FIFO
+PIO1_BASE = 0x50300000
+SM0_CLKDIV = 0x0c8      # PIO1 SM0: integer divider in bits 31:16, fraction in 15:8
 
 
 # Every half clock period is 8 PIO cycles, so the project clock is pio_hz / 16. uo_out is
@@ -49,10 +51,12 @@ def run(nbytes, src=0, pio_hz=16_000_000, project='ro_trng'):
     t.reset_project(False)
     t.ui_in.value = ui(run=1, mode=0, src=src)
 
-    # Use a whole-number clock divider: a fractional one adds a system-clock cycle of jitter
-    # to some PIO cycles, so the sample spacing would not be steady.
+    # Use a whole-number clock divider: a fractional one stretches some PIO cycles by a
+    # system-clock cycle in a fixed pattern, so the sample spacing would not be steady.
+    # StateMachine(freq=...) can still pick a fraction, so the divider register is written
+    # directly below and checked.
     sys_hz = machine.freq()
-    pio_hz = sys_hz // max(1, round(sys_hz / pio_hz))
+    div = min(65535, max(1, round(sys_hz / pio_hz)))
 
     nwords = (nbytes + 3) // 4
     buf = array.array('I', bytes(4 * nwords))
@@ -60,8 +64,11 @@ def run(nbytes, src=0, pio_hz=16_000_000, project='ro_trng'):
     pio = rp2.PIO(1)                       # PIO0 loads bitstreams; uo_out needs base 16
     if 'GPIO16' not in str(pio.gpio_base()):
         pio.gpio_base(Pin(16))
-    sm = rp2.StateMachine(4, clock8_and_read, freq=pio_hz,
+    sm = rp2.StateMachine(4, clock8_and_read, freq=sys_hz // div,
                           sideset_base=Pin(PROJECT_CLK), in_base=Pin(UO_OUT0))
+    machine.mem32[PIO1_BASE + SM0_CLKDIV] = div << 16          # fraction 0
+    if machine.mem32[PIO1_BASE + SM0_CLKDIV] != div << 16:
+        raise RuntimeError('PIO clock divider is not %d.0' % div)
     dma = rp2.DMA()
     dma.config(read=sm, write=buf, count=nwords, trigger=True,
                ctrl=dma.pack_ctrl(size=2, inc_read=False, treq_sel=DREQ_PIO1_RX0))
@@ -74,6 +81,6 @@ def run(nbytes, src=0, pio_hz=16_000_000, project='ro_trng'):
     t.ui_in.value = ui(run=0)
 
     out = sys.stdout.buffer
-    out.write(b'ROSTART %d %d\n' % (nwords * 4, pio_hz))   # bytes, actual PIO Hz
+    out.write(b'ROSTART %d %d %d\n' % (nwords * 4, sys_hz, div))  # bytes; PIO Hz = sys/div
     out.write(buf)
     out.write(b'ROEND\n')
