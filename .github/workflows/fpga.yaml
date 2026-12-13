@@ -19,6 +19,8 @@ jobs:
 
       - name: install oss-cad-suite
         uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}   # unauthenticated API calls hit the shared runner rate limit
 
       - name: FPGA bitstream for the TT FPGA Development Kit (ICE40UP5K)
         run: make -C fpga YOSYS=yosys
