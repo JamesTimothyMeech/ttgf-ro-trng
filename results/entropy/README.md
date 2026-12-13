@@ -93,8 +93,11 @@ fractional divider made little difference here.
   overall 10 kHz estimate (0.587) is set by the Compression estimator, with prediction
   estimates about 0.74, so it has dependence beyond the bias.
 - **A conditioner is still needed for full-entropy output.** The design has none on chip,
-  and every capture scores well under 1 bit per bit. On these numbers, an off-chip
-  conditioner compressing at least 2 raw bits per output bit at 10 kHz would leave margin.
+  and every capture scores well under 1 bit per bit. How much to compress depends on the
+  source: A ^ B ^ C at 10 kHz (0.818) gets about 1.6 bits of estimated entropy from 2 raw
+  bits, but single rings at 10 kHz need more (ring C, at 0.465, needs at least 3 raw bits
+  per output bit to reach 1.4 bits). Size it from the lowest `H_original` of the source and
+  rate actually used, with the margin SP 800-90B asks for on top.
 
 ## Reproduce
 

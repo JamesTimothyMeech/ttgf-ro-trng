@@ -18,12 +18,12 @@ for path in sys.argv[1:]:
     text = open(path).read()
     est = {}
     for line in text.splitlines():
-        m = re.match(r'\s+(.*?) (?:Test )?Estimate = ([0-9.]+) / 1 bit', line)
+        m = re.match(r'\s+(.*?) (?:Test )?Estimate = (-?[0-9.]+) / 1 bit', line)
         if m:
             for key, short in COLS:
                 if m.group(1).startswith(key) or key in m.group(1):
-                    est.setdefault(short, float(m.group(2)))
-    h = float(re.search(r'^H_original: ([0-9.]+)', text, re.M).group(1))
+                    est.setdefault(short, float(m.group(2)) + 0.0)   # + 0.0 turns -0.0 into 0.0
+    h = float(re.search(r'^H_original: (-?[0-9.]+)', text, re.M).group(1)) + 0.0
     rows.append((list(SRC).index(src), RATE[rate], SRC[src], rate, h, est))
 
 rows.sort()
