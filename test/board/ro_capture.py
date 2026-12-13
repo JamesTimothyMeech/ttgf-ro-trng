@@ -66,21 +66,31 @@ def run(nbytes, src=0, pio_hz=16_000_000, project='ro_trng'):
     pio = rp2.PIO(1)                       # PIO0 loads bitstreams; uo_out needs base 16
     if 'GPIO16' not in str(pio.gpio_base()):
         pio.gpio_base(Pin(16))
-    sm = rp2.StateMachine(4, clock8_and_read, freq=sys_hz // div,
-                          sideset_base=Pin(PROJECT_CLK), in_base=Pin(UO_OUT0))
-    machine.mem32[PIO1_BASE + SM0_CLKDIV] = div << 16          # fraction 0
-    if machine.mem32[PIO1_BASE + SM0_CLKDIV] != div << 16:
-        raise RuntimeError('PIO clock divider is not %d.0' % div)
-    dma = rp2.DMA()
-    dma.config(read=sm, write=buf, count=nwords, trigger=True,
-               ctrl=dma.pack_ctrl(size=2, inc_read=False, treq_sel=DREQ_PIO1_RX0))
-    sm.active(1)
-    while dma.active():
-        pass
-    sm.active(0)
-    dma.close()
-    pio.remove_program(clock8_and_read)    # free PIO1 for the next run
-    t.ui_in.value = ui(run=0)
+    sm = dma = None
+    # Always stop the clock, free PIO1 and the DMA channel, and stop the rings, even if the
+    # capture is interrupted (Ctrl-C from the host) or fails, so the next run starts clean.
+    try:
+        sm = rp2.StateMachine(4, clock8_and_read, freq=sys_hz // div,
+                              sideset_base=Pin(PROJECT_CLK), in_base=Pin(UO_OUT0))
+        machine.mem32[PIO1_BASE + SM0_CLKDIV] = div << 16      # fraction 0
+        if machine.mem32[PIO1_BASE + SM0_CLKDIV] != div << 16:
+            raise RuntimeError('PIO clock divider is not %d.0' % div)
+        dma = rp2.DMA()
+        dma.config(read=sm, write=buf, count=nwords, trigger=True,
+                   ctrl=dma.pack_ctrl(size=2, inc_read=False, treq_sel=DREQ_PIO1_RX0))
+        sm.active(1)
+        while dma.active():
+            pass
+    finally:
+        if sm is not None:
+            sm.active(0)
+        if dma is not None:
+            dma.close()
+        try:
+            pio.remove_program(clock8_and_read)
+        except Exception:
+            pass                           # not loaded
+        t.ui_in.value = ui(run=0)
 
     out = sys.stdout.buffer
     out.write(b'ROSTART %d %d %d\n' % (nwords * 4, sys_hz, div))  # bytes; PIO Hz = sys/div
